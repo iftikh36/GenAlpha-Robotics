@@ -25,8 +25,44 @@ const T=[[/motor|wheel/,'Check the motor driver\'s power, join the grounds, conf
 const reply=async q=>{await new Promise(r=>setTimeout(r,calm?0:700));return(T.find(([r])=>r.test(q.toLowerCase()))||[0,'Break it into small steps: check power and connections, then test one part at a time. What did you expect, and what happened?'])[1]};
 $$('.chat').forEach(c=>{const log=$('.log',c),inp=$('input',c),add=(t,k)=>{const p=document.createElement('p');p.className=k;if(t)p.textContent=t;else p.innerHTML='<span class="dots"><span></span><span></span><span></span></span>';log.append(p);log.scrollTop=log.scrollHeight;return p},ask=async q=>{q=q.trim();if(!q)return;add(q,'u');const p=add('','b');p.textContent=await reply(q);log.scrollTop=log.scrollHeight};
  $('form',c).onsubmit=e=>{e.preventDefault();ask(inp.value);inp.value=''};$$('[data-q]',c).forEach(x=>x.onclick=()=>ask(x.dataset.q))});
-/* Forms: front-end validation only */
-$$('.frm').forEach(f=>f.addEventListener('submit',e=>{e.preventDefault();let ok=true;
- $$('[required]',f).forEach(i=>{const bad=!i.value.trim()||(i.type==='email'&&!/^\S+@\S+\.\S+$/.test(i.value));i.setAttribute('aria-invalid',bad);const m=i.parentElement.querySelector('.er');if(m)m.textContent=bad?'Please enter your '+(i.dataset.n||'details'):'';if(bad)ok=false});
- if(!ok){$('[aria-invalid=true]',f).focus();return}const s=$('.ok',f);f.reset();s.hidden=false;s.focus()}));
+/* Forms: validation + Google Sheets submission */
+const GOOGLE_SHEETS_WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbyiCR6hIy5hIm6vXwcDKGqMXWafNkAxmk5dqyBUvcv16JdftV0wplOxAbwyjVnVpV7r6Q/exec';
+$$('.frm').forEach(f=>f.addEventListener('submit',async e=>{
+ e.preventDefault();
+ let valid=true;
+ $$('[required]',f).forEach(i=>{
+   const bad=!i.value.trim()||(i.type==='email'&&!/^\S+@\S+\.\S+$/.test(i.value));
+   i.setAttribute('aria-invalid',bad);
+   const m=i.parentElement.querySelector('.er');
+   if(m)m.textContent=bad?'Please enter your '+(i.dataset.n||'details'):'';
+   if(bad)valid=false;
+ });
+ if(!valid){const first=$('[aria-invalid="true"]',f);if(first)first.focus();return;}
+ if(GOOGLE_SHEETS_WEB_APP_URL.includes('PASTE_YOUR_')){
+   const s=$('.ok',f);if(s){s.hidden=false;s.textContent='Please configure the Google Sheets web app URL in script.js.';s.focus();}
+   return;
+ }
+ const button=$('button[type="submit"]',f)||$('button',f);
+ const original=button?button.textContent:'';
+ if(button){button.disabled=true;button.textContent='Sending...';}
+ const data=Object.fromEntries(new FormData(f).entries());
+ data.type=f.classList.contains('nl')?'subscribe':(f.id==='f-enquiry'?'school_enquiry':'contact');
+ try{
+   // Apps Script does not expose normal CORS headers. no-cors sends the form,
+   // but the browser cannot read the server response to verify the saved row.
+   await fetch(GOOGLE_SHEETS_WEB_APP_URL,{
+     method:'POST',mode:'no-cors',
+     headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},
+     body:new URLSearchParams(data)
+   });
+   f.reset();
+   const s=$('.ok',f);
+   if(s){s.hidden=false;s.textContent='Your submission has been sent. Please allow a moment for it to appear in our records.';s.focus();}
+ }catch(err){
+   const s=$('.ok',f);
+   if(s){s.hidden=false;s.textContent='We could not send your submission. Please try again or email hello@genalpharobotics.in.';s.focus();}
+ }finally{
+   if(button){button.disabled=false;button.textContent=original;}
+ }
+}));
 })();
